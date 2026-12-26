@@ -11,6 +11,7 @@ import Media from '@server/entity/Media';
 import {
   BlocklistedMediaError,
   DuplicateMediaRequestError,
+  FailedMediaRequestExistsError,
   MediaRequest,
   NoSeasonsAvailableError,
   QuotaRestrictedError,
@@ -387,6 +388,12 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
         case RequestPermissionError:
         case QuotaRestrictedError:
           return next({ status: 403, message: error.message });
+        case FailedMediaRequestExistsError:
+          return next({
+            status: 409,
+            message: error.message,
+            errors: ['PREVIOUS_REQUEST_FAILED'],
+          });
         case DuplicateMediaRequestError:
           return next({ status: 409, message: error.message });
         case NoSeasonsAvailableError:

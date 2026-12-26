@@ -40,6 +40,7 @@ import { User } from './User';
 export class RequestPermissionError extends Error {}
 export class QuotaRestrictedError extends Error {}
 export class DuplicateMediaRequestError extends Error {}
+export class FailedMediaRequestExistsError extends DuplicateMediaRequestError {}
 export class NoSeasonsAvailableError extends Error {}
 export class BlocklistedMediaError extends Error {}
 
@@ -270,6 +271,12 @@ export class MediaRequest {
           is4k: requestBody.is4k,
           label: 'Media Request',
         });
+
+        if (existing[0].status === MediaRequestStatus.FAILED) {
+          throw new FailedMediaRequestExistsError(
+            'A previous request for this media failed. Retry or delete it first.'
+          );
+        }
 
         throw new DuplicateMediaRequestError(
           'Request for this media already exists.'

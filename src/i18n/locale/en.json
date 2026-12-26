@@ -592,6 +592,8 @@
   "components.RequestModal.requestcollectiontitle": "Request Collection",
   "components.RequestModal.requestedited": "Request for <strong>{title}</strong> edited successfully!",
   "components.RequestModal.requesterror": "Something went wrong while submitting the request.",
+  "components.RequestModal.requestexists": "This has already been requested.",
+  "components.RequestModal.requestfailedexists": "This was already requested, but the request failed. It must be retried or deleted before you can request it again.",
   "components.RequestModal.requestfrom": "{username}'s request is pending approval.",
   "components.RequestModal.requestmovie4ktitle": "Request Movie in 4K",
   "components.RequestModal.requestmovies": "Request {count} {count, plural, one {Movie} other {Movies}}",

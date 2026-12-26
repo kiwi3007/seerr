@@ -40,7 +40,7 @@ export interface ReadarrBook {
   titleSlug: string;
   monitored: boolean;
   anyEditionOk: boolean;
-  author?: object;
+  author?: { foreignAuthorId?: string };
   edition?: object;
   ratings: {
     votes: number;
@@ -221,8 +221,11 @@ class ReadarrAPI extends ServarrBase<{ bookId: number }> {
     options: ReadarrBookOptions
   ): Promise<ReadarrBook> => {
     try {
-      const newAuthorId = options.authorHcId.toString();
       const book = await this.getBookByHcId(options.hcId);
+      // Hardcover sorts contributors by popularity, so its first one may be a
+      // producer or editor. Prefer the author Readarr files the book under.
+      const newAuthorId =
+        book.author?.foreignAuthorId || options.authorHcId.toString();
 
       if (book.grabbed) {
         logger.info(

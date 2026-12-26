@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it, mock } from 'node:test';
 
 import ExternalAPI from '@server/api/externalapi';
-import { MediaType } from '@server/constants/media';
+import { MediaRequestStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import {
   DuplicateMediaRequestError,
+  FailedMediaRequestExistsError,
   MediaRequest,
   QuotaRestrictedError,
 } from '@server/entity/MediaRequest';
@@ -120,6 +121,20 @@ describe('MediaRequest.request', () => {
       DuplicateMediaRequestError
     );
     assert.strictEqual(await requestRepository.count(), 1);
+  });
+
+  it('says so when the existing request failed', async () => {
+    const requestRepository = getRepository(MediaRequest);
+    const requester = await seedRequester(5);
+    const body = { mediaId: 77777, mediaType: MediaType.MOVIE };
+
+    const { id } = await MediaRequest.request(body, requester);
+    await requestRepository.update(id, { status: MediaRequestStatus.FAILED });
+
+    await assert.rejects(
+      () => MediaRequest.request(body, requester),
+      FailedMediaRequestExistsError
+    );
   });
 
   it('rejects a concurrent duplicate request from a different user', async () => {

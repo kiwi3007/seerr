@@ -34,6 +34,9 @@ const messages = defineMessages('components.RequestModal', {
   requestedited: 'Request for <strong>{title}</strong> edited successfully!',
   requestApproved: 'Request for <strong>{title}</strong> approved!',
   requesterror: 'Something went wrong while submitting the request.',
+  requestexists: 'This has already been requested.',
+  requestfailedexists:
+    'This was already requested, but the request failed. It must be retried or deleted before you can request it again.',
   pendingapproval: 'Your request is pending approval.',
 });
 
@@ -127,8 +130,16 @@ const BookRequestModal = ({
           { appearance: 'success', autoDismiss: true }
         );
       }
-    } catch {
-      addToast(intl.formatMessage(messages.requesterror), {
+    } catch (e) {
+      let errorMessage = messages.requesterror;
+      if (axios.isAxiosError(e) && e.response?.status === 409) {
+        errorMessage = e.response.data?.errors?.includes(
+          'PREVIOUS_REQUEST_FAILED'
+        )
+          ? messages.requestfailedexists
+          : messages.requestexists;
+      }
+      addToast(intl.formatMessage(errorMessage), {
         appearance: 'error',
         autoDismiss: true,
       });

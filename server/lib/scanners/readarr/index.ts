@@ -23,8 +23,8 @@ import {
 // limits) aren't cached and retry on the next scan.
 const UNRESOLVED_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Hardcover allows ~60 requests/minute and the scanner processes books concurrently, so all
-// resolver lookups share one queue spaced a little over a second apart.
+// Hardcover allows 60 requests/minute and the scanner processes books concurrently, so all
+// resolver lookups share one queue using at most half of that, leaving the rest for users.
 const throttledHardcover = throttleLookup(
   {
     getBookIdsForEditions: (ids) => new Hardcover().getBookIdsForEditions(ids),
@@ -33,7 +33,7 @@ const throttledHardcover = throttleLookup(
     searchBookIdentities: (query) =>
       new Hardcover().searchBookIdentities(query),
   },
-  1100
+  2000
 );
 const resolutionCache = new Map<
   string,

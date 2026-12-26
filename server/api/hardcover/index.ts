@@ -9,6 +9,7 @@ import {
 } from '@server/api/hardcover/constants';
 import { TokenBucket } from '@server/api/hardcover/tokenBucket';
 import cacheManager from '@server/lib/cache';
+import { applyChaptarrMetadata } from '@server/lib/chaptarrMetadata';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import type { AxiosError, AxiosRequestConfig, AxiosResponse } from 'axios';
@@ -49,6 +50,9 @@ const RETRY_BASE_DELAY_MS = 500;
 const MAX_RETRY_DELAY_MS = 10000;
 const RETRYABLE_STATUSES = [429, 502, 503, 504];
 const DETAIL_CACHE_TTL_SECONDS = 21600;
+const LIST_CACHE_TTL_SECONDS = 3600;
+// A request costs one token whatever its size, so ask for more results less often.
+const SEARCH_PAGE_SIZE = 50;
 const BOOK_BATCH_WINDOW_MS = 50;
 const BOOK_BATCH_MAX_SIZE = 25;
 
@@ -137,6 +141,12 @@ class Hardcover extends ExternalAPI {
     this.axios.interceptors.response.use(
       (response) => {
         syncRateLimit(response.headers);
+        // GraphQL errors arrive as a 200. Reject them here so they aren't cached.
+        if (!response.data?.data) {
+          throw new Error(
+            response.data?.errors?.[0]?.message ?? 'empty response'
+          );
+        }
         return response;
       },
       async (error: AxiosError) => {
@@ -178,20 +188,25 @@ class Hardcover extends ExternalAPI {
       const fromDate = thirtyDaysAgo.toISOString().split('T')[0];
       const toDate = new Date().toISOString().split('T')[0];
 
-      const data = await this.post<BookTrendingResponse>('/', {
-        query: `
+      const data = await this.post<BookTrendingResponse>(
+        '/',
+        {
+          query: `
           query Books_trending($fromDate: date!, $toDate: date!, $offset: Int!) {
             books_trending(from: $fromDate, to: $toDate, offset: $offset, limit: 50) {
               ids
             }
           }
         `,
-        variables: {
-          fromDate,
-          toDate,
-          offset,
+          variables: {
+            fromDate,
+            toDate,
+            offset,
+          },
         },
-      });
+        undefined,
+        LIST_CACHE_TTL_SECONDS
+      );
 
       if (!data || !data.data || !data.data.books_trending) {
         throw new Error(
@@ -248,13 +263,15 @@ class Hardcover extends ExternalAPI {
     page = 1,
   }: SearchOptions = {}): Promise<HardcoverSearchMultiResponse> => {
     try {
-      const searchData = await this.post<HardcoverSearchResponse>('/', {
-        query: `
+      const searchData = await this.post<HardcoverSearchResponse>(
+        '/',
+        {
+          query: `
           query Search($query: String!, $page: Int!) {
             search(
               query: $query
               page: $page
-              per_page: 25
+              per_page: ${SEARCH_PAGE_SIZE}
               query_type: "book"
               fields: "title,isbns,series_names,author_names,alternative_titles"
               weights: "5,1,3,5,1"
@@ -264,24 +281,26 @@ class Hardcover extends ExternalAPI {
             }
           }
         `,
-        variables: {
-          query: query,
-          page: page,
+          variables: {
+            query: query,
+            page: page,
+          },
         },
-      });
+        undefined,
+        LIST_CACHE_TTL_SECONDS
+      );
 
       const hits = searchData.data.search.results.hits || [];
 
       const results = this.createMultiSearchResults(hits);
 
       const total_results = searchData.data.search.results.found || 0;
-      const per_page = 25;
 
       return {
         results,
         page: page,
         total_results: total_results,
-        total_pages: Math.ceil(total_results / per_page),
+        total_pages: Math.ceil(total_results / SEARCH_PAGE_SIZE),
       };
     } catch (e) {
       throw new Error(
@@ -352,18 +371,23 @@ class Hardcover extends ExternalAPI {
 
   public getBooks = async (bookIds: number[]): Promise<Books> => {
     try {
-      const data = await this.post<BookResponse>('/', {
-        query: `
+      const data = await this.post<BookResponse>(
+        '/',
+        {
+          query: `
           query Books($bookIds: [Int!]!) {
               books(where: { id: { _in: $bookIds } }) {
                   ${BOOK_RESULT}
               }
           }
         `,
-        variables: {
-          bookIds,
+          variables: {
+            bookIds,
+          },
         },
-      });
+        undefined,
+        LIST_CACHE_TTL_SECONDS
+      );
 
       const bookMap = new Map(data.data.books.map((book) => [book.id, book]));
 
@@ -381,11 +405,11 @@ class Hardcover extends ExternalAPI {
     const cache = cacheManager.getCache('hardcover').data;
     const cached = cache.get<HardcoverBookDetails>(bookCacheKey(bookId));
     if (cached) {
-      return cached;
+      return applyChaptarrMetadata(cached);
     }
 
     try {
-      return await bookBatcher.load(bookId);
+      return await applyChaptarrMetadata(await bookBatcher.load(bookId));
     } catch (e) {
       throw new Error(`[HARDCOVER] Failed to fetch book details: ${e.message}`);
     }

@@ -40,7 +40,13 @@ const Search = () => {
       query: router.query.query,
       type: router.query.type,
     },
-    { hideAvailable: false, hideBlocklisted: false, hideRequested: false }
+    {
+      hideAvailable: false,
+      hideBlocklisted: false,
+      hideRequested: false,
+      // Hardcover is tightly rate limited and returns bigger pages
+      initialSize: router.query.type === 'hardcover' ? 1 : 3,
+    }
   );
 
   if ((error as any)?.response?.status === 503) {

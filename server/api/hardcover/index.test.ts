@@ -1,5 +1,9 @@
 import Hardcover, { hardcoverRateLimiter } from '@server/api/hardcover';
-import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
+import type {
+  AxiosAdapter,
+  AxiosResponse,
+  InternalAxiosRequestConfig,
+} from 'axios';
 import axios, { AxiosError } from 'axios';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -103,6 +107,24 @@ describe('Hardcover client', () => {
     await new Hardcover().getBook(900021);
     await new Hardcover().getBook(900021);
 
+    assert.equal(requests.length, 1);
+  });
+
+  it('does not cache a GraphQL error', async () => {
+    const requests = stubHardcover([{ status: 200 }]);
+    const succeed = axios.defaults.adapter as AxiosAdapter;
+    axios.defaults.adapter = async (config) => ({
+      data: { errors: [{ message: 'query timed out' }] },
+      status: 200,
+      statusText: '',
+      headers: {},
+      config,
+    });
+    await assert.rejects(new Hardcover().getBooks([900041]), /timed out/);
+
+    axios.defaults.adapter = succeed;
+    const { books } = await new Hardcover().getBooks([900041]);
+    assert.equal(books.length, 1);
     assert.equal(requests.length, 1);
   });
 

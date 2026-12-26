@@ -23,11 +23,13 @@ const useSearchInput = (): SearchObject => {
   const router = useRouter();
   const [searchOpen, setIsOpen] = useState(false);
   const [lastRoute, setLastRoute] = useState<Nullable<Url>>(null);
-  const [searchValue, debouncedValue, setSearchValue] = useDebouncedState(
-    (router.query.query as string) ?? ''
-  );
   const [searchType, setSearchType] = useState<string>(
     isBookRoute(router.pathname) ? 'hardcover' : 'tmdb'
+  );
+  // Hardcover is tightly rate limited, so wait for a longer pause in typing
+  const [searchValue, debouncedValue, setSearchValue] = useDebouncedState(
+    (router.query.query as string) ?? '',
+    searchType === 'hardcover' ? 700 : 300
   );
 
   /**

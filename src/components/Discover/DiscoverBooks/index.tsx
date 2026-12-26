@@ -31,7 +31,8 @@ const DiscoverBooks = () => {
     error,
   } = useDiscover<BookResult, unknown, FilterOptions>(
     '/api/v1/discover/books',
-    preparedFilters
+    preparedFilters,
+    { initialSize: 1 }
   );
 
   if ((error as any)?.response?.status === 503) {
